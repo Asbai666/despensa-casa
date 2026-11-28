@@ -1,0 +1,43 @@
+name: Compilar APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+      - name: Compilar
+        run: gradle :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+      - name: Guardar error de compilación
+        if: failure()
+        run: |
+          git config user.name "build-bot"; git config user.email "build-bot@users.noreply.github.com"
+          tail -n 250 build.log > /tmp/build-error.log
+          git checkout --orphan build-log; git rm -rf --quiet . || true
+          cp /tmp/build-error.log build-error.log; git add build-error.log
+          git commit -m "Error de compilación ${{ github.run_number }}"; git push -f origin build-log
+      - name: Nombrar APK
+        run: cp app/build/outputs/apk/release/app-release.apk Despensa.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Despensa-apk
+          path: Despensa.apk
+      - name: Publicar descarga
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Despensa de Casa 1.0 · por Asbai Jiménez (AJM) · ${{ github.run_number }}
+          body: "Despensa de Casa: inventario de tu casa, lista del súper sugerida por quincena con presupuesto, escáner de código de barras y registro del gasto en Finanzas Asbai. Requiere Code.gs versión 1."
+          files: Despensa.apk
+          make_latest: true
